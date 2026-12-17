@@ -6,6 +6,7 @@
 ![Statut](https://img.shields.io/badge/statut-en%20cours-orange)
 ![Python](https://img.shields.io/badge/Python-3.11-blue)
 ![Licence](https://img.shields.io/badge/licence-MIT-green)
+[![Sécurité](https://github.com/chaibimarwa/tunisian-sentiment-analysis/actions/workflows/securite.yml/badge.svg)](https://github.com/chaibimarwa/tunisian-sentiment-analysis/actions/workflows/securite.yml)
 
 ## Le problème
 

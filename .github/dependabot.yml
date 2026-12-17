@@ -1,0 +1,26 @@
+# Dependabot : propose chaque semaine des Pull Requests de mise à jour.
+version: 2
+updates:
+  # Les actions GitHub des workflows (met aussi à jour les SHA épinglés)
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+
+  # Les dépendances Python (requirements-api.txt, requirements-train.txt)
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+
+  # Les dépendances du tableau de bord React
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+
+  # Les images de base des Dockerfile (python:3.11-slim, node, nginx)
+  - package-ecosystem: docker
+    directories: [/, /frontend]
+    schedule:
+      interval: weekly
