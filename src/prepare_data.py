@@ -11,6 +11,8 @@ from pathlib import Path
 import pandas as pd
 from sklearn.model_selection import train_test_split
 
+from preprocessing import preprocess
+
 RAW_DIR = Path("data/raw")
 OUT_DIR = Path("data/processed")
 SEED = 42  # graine fixe : la séparation est identique à chaque exécution
@@ -97,13 +99,20 @@ def main():
     df = df[df["texte"] != ""]
     print(f"Sans textes vides      : {len(df)} lignes")
 
+    # Clé de comparaison : le texte APRÈS prétraitement.
+    # "Behi !!!" et "behi" deviennent la même clé : ce sont des doublons.
+    # Sinon, l'un pourrait finir dans train et l'autre dans test (fuite de données).
+    df["cle"] = df["texte"].apply(preprocess)
+    df = df[df["cle"] != ""]  # commentaires d'emojis ou de ponctuation seuls
+    print(f"Sans textes sans mots  : {len(df)} lignes")
+
     # Même texte avec deux étiquettes différentes : on ne sait pas laquelle croire
-    nb_labels = df.groupby("texte")["label"].transform("nunique")
-    conflicts = df[nb_labels > 1]["texte"].nunique()
+    nb_labels = df.groupby("cle")["label"].transform("nunique")
+    conflicts = df[nb_labels > 1]["cle"].nunique()
     df = df[nb_labels == 1]
     print(f"Textes contradictoires : {conflicts} retirés")
 
-    df = df.drop_duplicates(subset=["texte"])
+    df = df.drop_duplicates(subset=["cle"])
     print(f"Sans doublons          : {len(df)} lignes")
 
     df["ecriture"] = df["texte"].apply(detect_script)
