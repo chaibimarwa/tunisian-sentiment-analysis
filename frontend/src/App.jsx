@@ -2,10 +2,14 @@ import { useEffect, useState } from "react";
 import { verifierApi } from "./api.js";
 import AnalyseTexte from "./components/AnalyseTexte.jsx";
 import AnalyseFichier from "./components/AnalyseFichier.jsx";
+import Historique from "./components/Historique.jsx";
 
 export default function App() {
   // "verification", "ok" ou "erreur"
   const [statutApi, setStatutApi] = useState("verification");
+  // Augmente à chaque analyse ou correction, pour recharger l'historique
+  const [version, setVersion] = useState(0);
+  const actualiser = () => setVersion((v) => v + 1);
 
   useEffect(() => {
     verifierApi()
@@ -37,8 +41,9 @@ export default function App() {
       )}
 
       <main>
-        <AnalyseTexte />
-        <AnalyseFichier />
+        <AnalyseTexte onAnalyse={actualiser} />
+        <AnalyseFichier onAnalyse={actualiser} />
+        {statutApi === "ok" && <Historique rafraichir={version} />}
       </main>
 
       <footer>

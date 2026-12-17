@@ -9,7 +9,7 @@ const EXEMPLES = [
   "الخدمة ممتازة",
 ];
 
-export default function AnalyseTexte() {
+export default function AnalyseTexte({ onAnalyse }) {
   const [texte, setTexte] = useState("");
   const [prediction, setPrediction] = useState(null);
   const [erreur, setErreur] = useState("");
@@ -21,6 +21,7 @@ export default function AnalyseTexte() {
     setChargement(true);
     try {
       setPrediction(await analyserTexte(texte));
+      onAnalyse?.();
     } catch (e) {
       setErreur(e.message);
     } finally {
@@ -52,7 +53,7 @@ export default function AnalyseTexte() {
       </button>
 
       {erreur && <p className="erreur">{erreur}</p>}
-      {prediction && <ResultatSentiment prediction={prediction} />}
+      {prediction && <ResultatSentiment prediction={prediction} onCorrige={onAnalyse} />}
     </section>
   );
 }

@@ -23,7 +23,7 @@ function exporterCsv(resultats) {
   URL.revokeObjectURL(lien.href);
 }
 
-export default function AnalyseFichier() {
+export default function AnalyseFichier({ onAnalyse }) {
   const [fichier, setFichier] = useState(null);
   const [resultat, setResultat] = useState(null);
   const [filtre, setFiltre] = useState("tous");
@@ -36,6 +36,7 @@ export default function AnalyseFichier() {
     setChargement(true);
     try {
       setResultat(await analyserFichier(fichier));
+      onAnalyse?.();
       setFiltre("tous");
     } catch (e) {
       setErreur(e.message);

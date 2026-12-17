@@ -39,3 +39,25 @@ export async function analyserFichier(fichier) {
   if (!response.ok) throw new Error(await lireErreur(response));
   return response.json();
 }
+
+export async function chargerHistorique(limite = 50) {
+  const response = await fetch(`${API_URL}/historique?limite=${limite}`);
+  if (!response.ok) throw new Error(await lireErreur(response));
+  return response.json();
+}
+
+export async function chargerStatistiques() {
+  const response = await fetch(`${API_URL}/statistiques`);
+  if (!response.ok) throw new Error(await lireErreur(response));
+  return response.json();
+}
+
+export async function corrigerAnalyse(id, sentimentCorrect) {
+  const response = await fetch(`${API_URL}/analyses/${id}/correction`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sentiment_correct: sentimentCorrect }),
+  });
+  if (!response.ok) throw new Error(await lireErreur(response));
+  return response.json();
+}

@@ -1,6 +1,8 @@
+import BoutonCorrection from "./BoutonCorrection.jsx";
+
 // Affiche le sentiment, la confiance et l'écriture d'une prédiction
-export default function ResultatSentiment({ prediction }) {
-  const { sentiment, confiance, ecriture } = prediction;
+export default function ResultatSentiment({ prediction, onCorrige }) {
+  const { id, sentiment, confiance, ecriture } = prediction;
   const pourcentage = Math.round(confiance * 100);
 
   return (
@@ -17,6 +19,11 @@ export default function ResultatSentiment({ prediction }) {
       </div>
       {confiance < 0.65 && (
         <p className="hesitation">Le modèle hésite : à vérifier par un humain.</p>
+      )}
+      {id && (
+        <div className="correction">
+          <BoutonCorrection key={id} id={id} sentiment={sentiment} onCorrige={onCorrige} />
+        </div>
       )}
     </div>
   );
