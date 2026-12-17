@@ -11,10 +11,15 @@ from pathlib import Path
 
 import joblib
 import pandas as pd
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from typing import Literal
+
+from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
+from database import Analyse, Correction, creer_tables, get_session
 from prepare_data import detect_script
 from preprocessing import preprocess
 
@@ -31,6 +36,7 @@ async def lifespan(app: FastAPI):
             f"Modèle introuvable : {MODEL_PATH}. Lance d'abord : python src/train_baseline.py"
         )
     ml["model"] = joblib.load(MODEL_PATH)
+    creer_tables()
     yield
     ml.clear()
 
@@ -38,7 +44,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Analyse de sentiments – darija tunisienne et français",
     description="Classe un commentaire en positif ou négatif (arabe, arabizi ou français).",
-    version="0.1.0",
+    version="0.2.0",
     lifespan=lifespan,
 )
 
@@ -60,6 +66,7 @@ class Commentaire(BaseModel):
 
 
 class Prediction(BaseModel):
+    id: int | None = None  # numéro de l'analyse dans la base
     texte: str
     sentiment: str        # "positif" ou "negatif"
     confiance: float      # probabilité de la classe prédite, entre 0.5 et 1
@@ -75,23 +82,42 @@ def health():
 
 
 @app.post("/predict", response_model=Prediction)
-def predict(commentaire: Commentaire):
+def predict(commentaire: Commentaire, session: Session = Depends(get_session)):
     """Prédit le sentiment d'un commentaire."""
     texte_propre = preprocess(commentaire.texte)
     if not texte_propre:
         raise HTTPException(
             status_code=422,
-            detail="Le commentaire ne contient aucun mot exploitable (seulement des emojis ou de la ponctuation).",
+            detail="Le commentaire ne contient aucun mot exploitable (seulement de la ponctuation ou des symboles).",
         )
     model = ml["model"]
     probas = model.predict_proba([texte_propre])[0]
     best = probas.argmax()
-    return Prediction(
+    prediction = Prediction(
         texte=commentaire.texte,
         sentiment=str(model.classes_[best]),
         confiance=round(float(probas[best]), 3),
         ecriture=detect_script(commentaire.texte),
     )
+    analyse = enregistrer(session, prediction, source="texte")
+    session.commit()
+    prediction.id = analyse.id
+    return prediction
+
+
+def enregistrer(session, prediction, source):
+    """Ajoute une analyse à la base (le commit est fait par l'appelant)."""
+    analyse = Analyse(
+        texte=prediction.texte,
+        sentiment=prediction.sentiment,
+        confiance=prediction.confiance,
+        ecriture=prediction.ecriture,
+        modele=MODEL_PATH.name,
+        source=source,
+    )
+    session.add(analyse)
+    session.flush()  # attribue un id sans terminer la transaction
+    return analyse
 
 
 def lire_csv(contenu: bytes) -> pd.DataFrame:
@@ -127,13 +153,13 @@ def lire_csv(contenu: bytes) -> pd.DataFrame:
 
 class ResultatFichier(BaseModel):
     nb_commentaires: int      # commentaires analysés
-    ignores: int              # lignes vides ou sans mots (emojis seuls...)
+    ignores: int              # lignes vides ou sans mots (ponctuation seule...)
     resume: dict[str, int]    # {"positif": ..., "negatif": ...}
     resultats: list[Prediction]
 
 
 @app.post("/predict/batch", response_model=ResultatFichier)
-async def predict_batch(fichier: UploadFile = File(...)):
+async def predict_batch(fichier: UploadFile = File(...), session: Session = Depends(get_session)):
     """Prédit le sentiment de chaque ligne d'un fichier CSV (colonne 'texte')."""
 
     # 1. Refuser les fichiers qui ne sont pas des CSV
@@ -161,12 +187,15 @@ async def predict_batch(fichier: UploadFile = File(...)):
     resultats = []
     for texte, p in zip(textes, probas):
         best = p.argmax()
-        resultats.append(Prediction(
+        prediction = Prediction(
             texte=texte,
             sentiment=str(model.classes_[best]),
             confiance=round(float(p[best]), 3),
             ecriture=detect_script(texte),
-        ))
+        )
+        prediction.id = enregistrer(session, prediction, source="fichier").id
+        resultats.append(prediction)
+    session.commit()  # une seule transaction pour tout le fichier
 
     # 6. Résumer
     resume = {
@@ -179,3 +208,64 @@ async def predict_batch(fichier: UploadFile = File(...)):
         resume=resume,
         resultats=resultats,
     )
+
+
+# ---------- Historique, statistiques et corrections ----------
+
+class AnalyseHistorique(Prediction):
+    source: str
+    cree_le: str
+    correction: str | None = None  # sentiment corrigé par l'utilisateur, s'il y en a un
+
+
+class DemandeCorrection(BaseModel):
+    sentiment_correct: Literal["positif", "negatif"]
+
+
+@app.get("/historique", response_model=list[AnalyseHistorique])
+def historique(limite: int = 50, session: Session = Depends(get_session)):
+    """Les dernières analyses, de la plus récente à la plus ancienne."""
+    limite = max(1, min(limite, 500))
+    analyses = session.scalars(
+        select(Analyse).order_by(Analyse.id.desc()).limit(limite)
+    ).all()
+    return [
+        AnalyseHistorique(
+            id=a.id, texte=a.texte, sentiment=a.sentiment, confiance=a.confiance,
+            ecriture=a.ecriture, source=a.source, cree_le=a.cree_le.isoformat(),
+            correction=a.corrections[-1].sentiment_correct if a.corrections else None,
+        )
+        for a in analyses
+    ]
+
+
+@app.get("/statistiques")
+def statistiques(session: Session = Depends(get_session)):
+    """Nombre d'analyses positives et négatives par jour (pour le graphique d'évolution)."""
+    jour = func.date(Analyse.cree_le)
+    lignes = session.execute(
+        select(jour, Analyse.sentiment, func.count())
+        .group_by(jour, Analyse.sentiment)
+        .order_by(jour)
+    ).all()
+    par_jour = {}
+    for date, sentiment, nombre in lignes:
+        cle = str(date)
+        par_jour.setdefault(cle, {"date": cle, "positif": 0, "negatif": 0})
+        par_jour[cle][sentiment] = nombre
+    total = session.scalar(select(func.count()).select_from(Analyse))
+    nb_corrections = session.scalar(select(func.count()).select_from(Correction))
+    return {"total": total, "corrections": nb_corrections, "par_jour": list(par_jour.values())}
+
+
+@app.post("/analyses/{analyse_id}/correction", status_code=201)
+def corriger(analyse_id: int, demande: DemandeCorrection, session: Session = Depends(get_session)):
+    """L'utilisateur signale le bon sentiment pour une analyse."""
+    analyse = session.get(Analyse, analyse_id)
+    if analyse is None:
+        raise HTTPException(status_code=404, detail="Analyse introuvable.")
+    correction = Correction(analyse_id=analyse_id, sentiment_correct=demande.sentiment_correct)
+    session.add(correction)
+    session.commit()
+    return {"id": correction.id, "analyse_id": analyse_id,
+            "sentiment_correct": demande.sentiment_correct}

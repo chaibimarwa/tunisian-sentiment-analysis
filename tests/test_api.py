@@ -49,9 +49,15 @@ def test_texte_vide_refuse(client):
     assert response.status_code == 422
 
 
-def test_emojis_seuls_refuses(client):
-    response = client.post("/predict", json={"texte": "😍😍😍"})
+def test_ponctuation_seule_refusee(client):
+    response = client.post("/predict", json={"texte": "!!! ???"})
     assert response.status_code == 422
+
+
+def test_emojis_seuls_analyses(client):
+    response = client.post("/predict", json={"texte": "😍😍😍"})
+    assert response.status_code == 200
+    assert response.json()["sentiment"] == "positif"
 
 
 def test_champ_manquant_refuse(client):
@@ -92,7 +98,7 @@ def test_batch_autres_colonnes_acceptees(client):
 
 
 def test_batch_lignes_sans_mots_ignorees(client):
-    csv = "texte\nbravo behi barcha\n😍😍😍\n"
+    csv = "texte\nbravo behi barcha\n!!! ???\n"
     data = envoyer_csv(client, csv).json()
     assert data["nb_commentaires"] == 1
     assert data["ignores"] == 1
@@ -145,3 +151,56 @@ def test_cors_autre_site_refuse(client):
         headers={"Origin": "https://site-inconnu.com", "Access-Control-Request-Method": "POST"},
     )
     assert "access-control-allow-origin" not in response.headers
+
+
+# ---------- Base de données : historique, statistiques, corrections ----------
+
+def test_predict_renvoie_un_id(client):
+    data = client.post("/predict", json={"texte": "bravo behi barcha"}).json()
+    assert isinstance(data["id"], int)
+
+
+def test_historique_contient_la_derniere_analyse(client):
+    texte = "historique 3ajbni barcha"
+    analyse_id = client.post("/predict", json={"texte": texte}).json()["id"]
+    historique = client.get("/historique").json()
+    assert historique[0]["id"] == analyse_id
+    assert historique[0]["texte"] == texte
+    assert historique[0]["source"] == "texte"
+
+
+def test_batch_enregistre_chaque_ligne(client):
+    avant = client.get("/statistiques").json()["total"]
+    envoyer_csv(client, "texte\nbravo behi barcha\nmsat barcha\n")
+    apres = client.get("/statistiques").json()["total"]
+    assert apres == avant + 2
+
+
+def test_statistiques_par_jour(client):
+    client.post("/predict", json={"texte": "bravo behi barcha"})
+    stats = client.get("/statistiques").json()
+    assert stats["total"] >= 1
+    jour = stats["par_jour"][-1]
+    assert set(jour) == {"date", "positif", "negatif"}
+
+
+def test_correction(client):
+    analyse_id = client.post("/predict", json={"texte": "موش خايب"}).json()["id"]
+    response = client.post(f"/analyses/{analyse_id}/correction",
+                           json={"sentiment_correct": "positif"})
+    assert response.status_code == 201
+    historique = client.get("/historique").json()
+    ligne = next(a for a in historique if a["id"] == analyse_id)
+    assert ligne["correction"] == "positif"
+
+
+def test_correction_analyse_inconnue(client):
+    response = client.post("/analyses/999999/correction", json={"sentiment_correct": "positif"})
+    assert response.status_code == 404
+
+
+def test_correction_sentiment_invalide(client):
+    analyse_id = client.post("/predict", json={"texte": "behi"}).json()["id"]
+    response = client.post(f"/analyses/{analyse_id}/correction",
+                           json={"sentiment_correct": "super"})
+    assert response.status_code == 422
