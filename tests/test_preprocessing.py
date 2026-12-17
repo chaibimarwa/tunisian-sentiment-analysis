@@ -23,6 +23,11 @@ def test_sh_devient_ch():
     assert normalize_latin("barsha") == "barcha"
 
 
+def test_ssh_reste_intact():
+    # "essha" (الصحة) : "ss" + "h" n'est pas le son "ch"
+    assert normalize_latin("essha") == "essha"
+
+
 def test_lettres_repetees_reduites():
     assert preprocess("behiiiiii") == "behi"
 
@@ -69,8 +74,32 @@ def test_mentions_retirees():
     assert preprocess("merci @salma") == "merci"
 
 
-def test_ponctuation_et_emojis_retires():
-    assert preprocess("merci !!! 😍") == "merci"
+def test_ponctuation_retiree():
+    assert preprocess("merci !!!") == "merci"
+
+
+# ---------- Emojis ----------
+
+def test_emoji_positif_devient_un_mot():
+    assert preprocess("merci !!! 😍") == "merci emojipositif"
+
+
+def test_emoji_negatif_devient_un_mot():
+    assert preprocess("khayeb 👎") == "khayeb emojinegatif"
+
+
+def test_emoticones():
+    assert preprocess("bravo :) <3") == "bravo emojipositif emojipositif"
+    assert preprocess("msat :(") == "msat emojinegatif"
+
+
+def test_emojis_peuvent_etre_supprimes():
+    # utilisé par prepare_data.py pour garder la même clé de dédoublonnage
+    assert preprocess("merci 😍", emojis=False) == "merci"
+
+
+def test_emoji_inconnu_supprime():
+    assert preprocess("bravo 🦄") == "bravo"
 
 
 def test_espaces_multiples():
@@ -79,7 +108,7 @@ def test_espaces_multiples():
 
 # ---------- Cas limites ----------
 
-@pytest.mark.parametrize("valeur", ["", "   ", "😍😍", "!!!"])
+@pytest.mark.parametrize("valeur", ["", "   ", "🦄🦄", "!!!"])
 def test_textes_sans_contenu_donnent_chaine_vide(valeur):
     assert preprocess(valeur) == ""
 

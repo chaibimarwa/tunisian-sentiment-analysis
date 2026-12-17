@@ -50,9 +50,12 @@ tunisian-sentiment-analysis/
 │   ├── prepare_data.py    # fusion, nettoyage, séparation train/val/test
 │   ├── preprocessing.py   # normalisation de l'arabe et de l'arabizi
 │   ├── train_baseline.py  # TF-IDF + régression logistique
-│   └── train_xgboost.py   # TF-IDF + XGBoost
-├── tests/         # tests unitaires (pytest)
-├── frontend/      # tableau de bord (à venir)
+│   ├── train_xgboost.py   # TF-IDF + XGBoost
+│   ├── tune_baseline.py   # recherche des réglages sur la validation
+│   ├── api.py             # API REST (FastAPI)
+│   └── database.py        # historique et corrections (SQLAlchemy)
+├── tests/         # 52 tests (pytest)
+├── frontend/      # tableau de bord (React, Vite, Chart.js)
 └── requirements.txt
 ```
 
@@ -77,13 +80,58 @@ python src/train_xgboost.py    # entraîne et évalue XGBoost
 pytest -v                      # lance les tests
 ```
 
+## Lancer l'application
+
+L'application a trois parties : la base de données, l'API et le tableau de bord.
+
+```
+Navigateur ── React (localhost:5173) ── FastAPI (localhost:8000) ── modèle baseline
+                                               │
+                                          PostgreSQL (localhost:5432)
+```
+
+**1. La base de données** (Docker) :
+
+```bash
+docker run -d --name sentiment-db -e POSTGRES_USER=sentiment -e POSTGRES_PASSWORD=sentiment -e POSTGRES_DB=sentiment -p 5432:5432 -v sentiment-data:/var/lib/postgresql/data postgres:16
+```
+
+**2. L'API** (après `python src/train_baseline.py`) :
+
+```bash
+uvicorn api:app --reload --app-dir src
+```
+
+Documentation interactive : http://127.0.0.1:8000/docs
+
+| Route | Rôle |
+| --- | --- |
+| `POST /predict` | Sentiment d'un commentaire |
+| `POST /predict/batch` | Sentiment de chaque ligne d'un fichier CSV (colonne `texte`) |
+| `GET /historique` | Dernières analyses |
+| `GET /statistiques` | Positifs et négatifs par jour |
+| `POST /analyses/{id}/correction` | Signaler une erreur du modèle |
+| `GET /health` | État de l'API |
+
+**3. Le tableau de bord** :
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Puis ouvrir http://localhost:5173.
+
+Les corrections signalées par les utilisateurs sont enregistrées dans la table `corrections`, pour enrichir les données d'un futur réentraînement.
+
 ## Avancement
 
 - [x] Sprint 0 – Mise en place du dépôt
 - [x] Sprint 1 – Collecte et préparation des données
 - [x] Sprint 2 – Prétraitement et modèles classiques
 - [x] Sprint 3 – Fine-tuning des modèles Transformer
-- [ ] Sprint 4 – API et tableau de bord
+- [x] Sprint 4 – API, base de données et tableau de bord
 - [ ] Sprint 5 – Déploiement et démo en ligne
 
 ## Données
@@ -128,6 +176,7 @@ Détails : [`reports/baseline.md`](reports/baseline.md), [`reports/xgboost.md`](
 - Les emojis sont retirés au prétraitement de la baseline, alors qu'ils portent du sentiment.
 - DarijaBERT est pré-entraîné sur du darija marocain, pas tunisien.
 - Le corpus contient des commentaires offensants (données réelles de réseaux sociaux).
+- Très peu d'avis en français dans les données : « Livraison en retard, très déçue » est classé positif.
 
 ## Auteure
 
