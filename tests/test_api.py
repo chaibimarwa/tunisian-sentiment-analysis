@@ -57,3 +57,52 @@ def test_emojis_seuls_refuses(client):
 def test_champ_manquant_refuse(client):
     response = client.post("/predict", json={"message": "behi"})
     assert response.status_code == 422
+
+
+# ---------- /predict/batch : analyser un fichier CSV ----------
+
+def envoyer_csv(client, contenu, nom="avis.csv"):
+    """Envoie un texte CSV à l'API comme si c'était un fichier."""
+    fichier = {"fichier": (nom, contenu.encode("utf-8"), "text/csv")}
+    return client.post("/predict/batch", files=fichier)
+
+
+def test_batch_ok(client):
+    csv = "texte\nbravo behi barcha\nmsat barcha khayeb\n"
+    response = envoyer_csv(client, csv)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["nb_commentaires"] == 2
+    assert len(data["resultats"]) == 2
+    assert data["resultats"][0]["sentiment"] == "positif"
+    assert data["resultats"][1]["sentiment"] == "negatif"
+
+
+def test_batch_resume(client):
+    csv = "texte\nbravo behi barcha\nbravo 3ajbni\nmsat barcha khayeb\n"
+    data = envoyer_csv(client, csv).json()
+    assert data["resume"] == {"positif": 2, "negatif": 1}
+
+
+def test_batch_autres_colonnes_acceptees(client):
+    csv = "date,texte,auteur\n2026-12-01,bravo behi barcha,salma\n"
+    response = envoyer_csv(client, csv)
+    assert response.status_code == 200
+    assert response.json()["nb_commentaires"] == 1
+
+
+def test_batch_lignes_sans_mots_ignorees(client):
+    csv = "texte\nbravo behi barcha\n😍😍😍\n"
+    data = envoyer_csv(client, csv).json()
+    assert data["nb_commentaires"] == 1
+    assert data["ignores"] == 1
+
+
+def test_batch_colonne_texte_manquante(client):
+    response = envoyer_csv(client, "commentaire\nbehi barcha\n")
+    assert response.status_code == 400
+
+
+def test_batch_fichier_pas_csv(client):
+    response = envoyer_csv(client, "behi barcha", nom="avis.txt")
+    assert response.status_code == 400
