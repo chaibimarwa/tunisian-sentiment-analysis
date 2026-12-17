@@ -17,7 +17,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (ConfusionMatrixDisplay, classification_report,
                              f1_score)
-from sklearn.pipeline import Pipeline
+from sklearn.pipeline import FeatureUnion, Pipeline
 
 from preprocessing import preprocess
 
@@ -25,6 +25,7 @@ DATA = Path("data/processed/dataset.csv")
 MODELS_DIR = Path("models")
 REPORTS_DIR = Path("reports")
 SEED = 42
+SEUIL = 0.01  # gain minimal (en F1) pour adopter un modèle plus complexe
 
 
 # ---------- 1. Charger et prétraiter ----------
@@ -41,16 +42,21 @@ def load_data():
 # ---------- 2. Les deux façons de transformer le texte en nombres ----------
 
 def make_pipeline(kind):
+    mots = TfidfVectorizer(ngram_range=(1, 2), min_df=2, sublinear_tf=True)
+    caracteres = TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 5),
+                                 min_df=2, sublinear_tf=True)
     if kind == "mots":
         # Chaque mot (et chaque paire de mots voisins) devient une colonne
-        vectorizer = TfidfVectorizer(ngram_range=(1, 2), min_df=2, sublinear_tf=True)
-    else:
+        vectorizer = mots
+    elif kind == "caracteres":
         # Chaque morceau de 2 à 5 caractères devient une colonne
-        vectorizer = TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 5),
-                                     min_df=2, sublinear_tf=True)
+        vectorizer = caracteres
+    else:
+        # Les deux à la fois : les mots exacts ET leurs morceaux
+        vectorizer = FeatureUnion([("mots", mots), ("caracteres", caracteres)])
     return Pipeline([
         ("tfidf", vectorizer),
-        ("clf", LogisticRegression(max_iter=1000, C=2.0, random_state=SEED)),
+        ("clf", LogisticRegression(max_iter=2000, C=2.0, random_state=SEED)),
     ])
 
 
@@ -60,16 +66,21 @@ def main():
 
     # ---------- 3. Entraîner les deux variantes, comparer sur VALIDATION ----------
     results = {}
-    for kind in ["mots", "caracteres"]:
+    for kind in ["mots", "caracteres", "mots+caracteres"]:
         model = make_pipeline(kind)
         model.fit(train["texte_propre"], train["label"])
         pred = model.predict(val["texte_propre"])
         f1 = f1_score(val["label"], pred, average="macro")
-        n_features = len(model.named_steps["tfidf"].vocabulary_)
+        n_features = len(model.named_steps["tfidf"].get_feature_names_out())
         results[kind] = (model, f1)
-        print(f"{kind:11} -> F1 validation = {f1:.3f}  ({n_features} colonnes)")
+        print(f"{kind:15} -> F1 validation = {f1:.3f}  ({n_features} colonnes)")
 
-    best_kind = max(results, key=lambda k: results[k][1])
+    # On ne garde une variante plus complexe que si elle gagne au moins
+    # SEUIL point de F1 en validation : un écart plus petit peut venir du hasard
+    # (environ ±0,5 point sur 2 563 commentaires).
+    best_kind = "caracteres"
+    if results["mots+caracteres"][1] - results["caracteres"][1] >= SEUIL:
+        best_kind = "mots+caracteres"
     best_model = results[best_kind][0]
     print(f"\nMeilleure variante : {best_kind}")
 

@@ -103,7 +103,9 @@ def main():
     # Clé de comparaison : le texte APRÈS prétraitement.
     # "Behi !!!" et "behi" deviennent la même clé : ce sont des doublons.
     # Sinon, l'un pourrait finir dans train et l'autre dans test (fuite de données).
-    df["cle"] = df["texte"].apply(preprocess)
+    # emojis=False : la clé de dédoublonnage reste celle des sprints précédents,
+    # pour que le jeu de test ne change pas quand le prétraitement évolue.
+    df["cle"] = df["texte"].apply(lambda t: preprocess(t, emojis=False))
     df = df[df["cle"] != ""]  # commentaires d'emojis ou de ponctuation seuls
     print(f"Sans textes sans mots  : {len(df)} lignes")
 
