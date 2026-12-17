@@ -43,7 +43,7 @@ Les outils d'analyse de sentiments courants sont conçus pour l'anglais ou l'ara
 ```
 tunisian-sentiment-analysis/
 ├── data/          # créé par les scripts (non versionné)
-├── notebooks/     # 01 exploration des corpus, 02 analyse des erreurs
+├── notebooks/     # 01 exploration, 02 analyse des erreurs, 03 Transformers (Colab)
 ├── reports/       # scores et matrices de confusion
 ├── src/
 │   ├── download_data.py   # téléchargement des corpus
@@ -82,7 +82,7 @@ pytest -v                      # lance les tests
 - [x] Sprint 0 – Mise en place du dépôt
 - [x] Sprint 1 – Collecte et préparation des données
 - [x] Sprint 2 – Prétraitement et modèles classiques
-- [ ] Sprint 3 – Fine-tuning des modèles Transformer
+- [x] Sprint 3 – Fine-tuning des modèles Transformer
 - [ ] Sprint 4 – API et tableau de bord
 - [ ] Sprint 5 – Déploiement et démo en ligne
 
@@ -99,25 +99,34 @@ Après fusion, nettoyage et suppression des doublons : **17 084 commentaires** (
 
 Scores F1 (macro) sur le jeu de test, jamais utilisé pendant l'entraînement ni pour choisir les modèles.
 
-| Modèle | F1 test | Arabe | Arabizi | Durée d'entraînement |
+| Modèle | F1 test | Arabe | Arabizi | Entraînement |
 | --- | --- | --- | --- | --- |
-| **TF-IDF (caractères) + régression logistique** | **0,928** | 0,955 | 0,910 | ~5 s |
-| TF-IDF (caractères) + XGBoost | 0,902 | 0,926 | 0,884 | ~2 min 30 |
-| TF-IDF (mots) + régression logistique | 0,874 *(validation)* | – | – | ~5 s |
+| Baseline + DarijaBERT (moyenne des probabilités) | **0,934** | 0,952 | 0,921 | – |
+| DarijaBERT-arabizi (fine-tuning) | 0,932 | 0,952 | 0,919 | 9 min, GPU T4 |
+| **TF-IDF (caractères) + régression logistique** | 0,928 | 0,955 | 0,910 | 5 s, CPU |
+| XLM-RoBERTa base (fine-tuning) | 0,910 | 0,949 | 0,882 | 14 min, GPU T4 |
+| TF-IDF (caractères) + XGBoost | 0,902 | 0,926 | 0,884 | 2 min 30, CPU |
 
-Détails : [`reports/baseline.md`](reports/baseline.md), [`reports/xgboost.md`](reports/xgboost.md).
+**L'écart entre DarijaBERT et la baseline n'est pas significatif** (test de McNemar, p = 0,50). À performance égale, la baseline est retenue pour l'API : elle est cent fois plus légère et explicable.
+
+Détails : [`reports/baseline.md`](reports/baseline.md), [`reports/xgboost.md`](reports/xgboost.md), [`reports/xlmr.md`](reports/xlmr.md), [`reports/darijabert.md`](reports/darijabert.md).
 
 ## Ce que j'ai appris
 
 - **Découper en caractères plutôt qu'en mots** gagne 4 à 5 points. L'arabizi n'a pas d'orthographe fixe (`3ajbni`, `3jebni`, `3ajebni`) : les morceaux de 2 à 5 caractères reconnaissent ces variantes, pas les mots entiers.
 - **Un modèle plus complexe n'est pas forcément meilleur.** Sur du texte transformé en TF-IDF (des dizaines de milliers de colonnes presque toutes vides), la régression logistique bat XGBoost de 2,6 points en étant 30 fois plus rapide.
 - **Une fuite de données cachée.** Le dédoublonnage sur le texte brut laissait passer des quasi-doublons (`Behi !!!` / `behi`) : 7 % du jeu de test était déjà présent dans l'entraînement après prétraitement. Le dédoublonnage se fait maintenant sur le texte normalisé.
+- **Le pré-entraînement sur la bonne langue compte plus que la taille du modèle.** XLM-RoBERTa (278 M de paramètres, 100 langues) découpe `3ajbni` en 4 morceaux sans sens et perd 3 points sur l'arabizi face à la baseline. DarijaBERT-arabizi (171 M de paramètres, pré-entraîné sur de l'arabizi marocain) garde `3ajbni` entier et gagne 3,7 points sur l'arabizi par rapport à XLM-RoBERTa.
+- **Un écart de score doit être testé.** DarijaBERT bat la baseline de 0,4 point, soit une dizaine de phrases sur 2 563. Le test de McNemar (p = 0,50) montre que cet écart peut venir du hasard.
+- **Le surapprentissage a un coût caché.** Les deux modèles ne se trompent ensemble que sur 70 phrases, mais leur combinaison ne gagne que 0,2 point : DarijaBERT, surentraîné, donne des probabilités trop confiantes qui écrasent celles de la baseline.
+- **Un modèle plus puissant ne corrige pas un manque de données.** Même les Transformer classent `موش خايب` (« pas mauvais ») comme négatif : cette tournure est presque absente du corpus.
 - **Analyser les erreurs** ([`notebooks/02_analyse_erreurs.ipynb`](notebooks/02_analyse_erreurs.ipynb)) : le modèle a appris seul des indices pertinents (`7lou`, `bravo`, `msat`, la négation `ma…ch`), mais il échoue sur les négations (`موش خايب`, « pas mauvais ») et sur les commentaires longs. Une partie des erreurs vient d'étiquettes discutables dans les corpus.
 
 ## Limites
 
 - Pas de classe neutre dans les données.
-- Les emojis sont retirés au prétraitement, alors qu'ils portent du sentiment.
+- Les emojis sont retirés au prétraitement de la baseline, alors qu'ils portent du sentiment.
+- DarijaBERT est pré-entraîné sur du darija marocain, pas tunisien.
 - Le corpus contient des commentaires offensants (données réelles de réseaux sociaux).
 
 ## Auteure
