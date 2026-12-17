@@ -1,0 +1,57 @@
+# Sécurité : audit des dépendances et analyse de l'image Docker.
+# Se lance à chaque push, et chaque lundi : de nouvelles failles sont
+# découvertes en permanence, même quand le code ne change pas.
+name: Sécurité
+
+on:
+  push:
+    branches: [main, "sprint-*"]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 1"  # chaque lundi à 6 h (UTC)
+
+permissions:
+  contents: read  # le workflow peut seulement LIRE le dépôt
+
+jobs:
+  securite:
+    name: Audit de sécurité
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Installer Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Audit des dépendances Python (pip-audit)
+        run: |
+          pip install pip-audit
+          pip-audit -r requirements-api.txt
+
+      - name: Audit des dépendances JavaScript (npm audit)
+        working-directory: frontend
+        run: |
+          npm install --no-audit --no-fund
+          npm audit --omit=dev --audit-level=high
+
+      - name: Construire l'image de l'API
+        run: docker build -t sentiment-api:ci .
+
+      # Trivy lancé depuis son image officielle, dans une version déclarée
+      # sûre après l'attaque de mars 2026 (les versions 0.69.4 à 0.69.6
+      # étaient malveillantes).
+      - name: Rapport des failles HIGH et CRITICAL (Trivy)
+        run: >
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
+          aquasec/trivy:0.69.3 image --severity HIGH,CRITICAL
+          --ignore-unfixed --exit-code 0 sentiment-api:ci
+
+      - name: Bloquer en cas de faille CRITICAL (Trivy)
+        run: >
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
+          aquasec/trivy:0.69.3 image --severity CRITICAL
+          --ignore-unfixed --exit-code 1 sentiment-api:ci
