@@ -1,0 +1,130 @@
+"""
+Fusionne TSAC et TUNIZI en un seul jeu de données propre.
+
+Entrée  : data/raw/ (créé par download_data.py)
+Sortie  : data/processed/dataset.csv
+Colonnes: texte, label, ecriture, source, split
+"""
+import re
+from pathlib import Path
+
+import pandas as pd
+from sklearn.model_selection import train_test_split
+
+RAW_DIR = Path("data/raw")
+OUT_DIR = Path("data/processed")
+SEED = 42  # graine fixe : la séparation est identique à chaque exécution
+
+ARABIC = re.compile(r"[\u0600-\u06FF]")
+LATIN = re.compile(r"[A-Za-zÀ-ÿ]")
+
+
+# ---------- 1. Fonctions de nettoyage ----------
+
+def fix_encoding(text):
+    """Répare les accents mal encodés : 'Ã©' -> 'é'."""
+    if "Ã" in text or "Â" in text:
+        try:
+            return text.encode("latin-1").decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            return text
+    return text
+
+
+def clean_text(text):
+    """Nettoyage minimal : encodage, guillemets parasites, espaces."""
+    text = fix_encoding(str(text))
+    text = text.strip().strip('"')
+    text = re.sub(r"\s+", " ", text)  # plusieurs espaces -> un seul
+    return text.strip()
+
+
+def detect_script(text):
+    """Écriture du commentaire : arabe, latine, mixte ou autre."""
+    has_arabic = bool(ARABIC.search(text))
+    has_latin = bool(LATIN.search(text))
+    if has_arabic and has_latin:
+        return "mixte"
+    if has_arabic:
+        return "arabe"
+    if has_latin:
+        return "latine"
+    return "autre"
+
+
+# ---------- 2. Chargement de chaque corpus au format commun ----------
+
+def load_tsac():
+    """TSAC : label 1 = positif, 0 = négatif."""
+    df = pd.concat(
+        [pd.read_csv(RAW_DIR / "tsac_train.csv"), pd.read_csv(RAW_DIR / "tsac_test.csv")],
+        ignore_index=True,
+    )
+    df = df.dropna(subset=["sentence"])
+    return pd.DataFrame({
+        "texte": df["sentence"],
+        "label": df["label"].map({1: "positif", 0: "negatif"}),
+        "source": "tsac",
+    })
+
+
+def load_tunizi():
+    """TUNIZI : lignes 'label;texte', label 1 = positif, -1 = négatif."""
+    rows = []
+    with open(RAW_DIR / "tunizi.txt", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            raw_label, text = line.split(";", 1)
+            # Corrige les étiquettes mal écrites comme '%1' ou '"1'
+            raw_label = re.sub(r"[^0-9-]", "", raw_label)
+            rows.append({"texte": text, "label": raw_label})
+    df = pd.DataFrame(rows)
+    df["label"] = df["label"].map({"1": "positif", "-1": "negatif"})
+    df["source"] = "tunizi"
+    return df
+
+
+# ---------- 3. Fusion, nettoyage, séparation ----------
+
+def main():
+    df = pd.concat([load_tsac(), load_tunizi()], ignore_index=True)
+    print(f"Après fusion           : {len(df)} lignes")
+
+    df = df.dropna(subset=["label"])  # étiquette inconnue -> ligne retirée
+    df["texte"] = df["texte"].apply(clean_text)
+    df = df[df["texte"] != ""]
+    print(f"Sans textes vides      : {len(df)} lignes")
+
+    # Même texte avec deux étiquettes différentes : on ne sait pas laquelle croire
+    nb_labels = df.groupby("texte")["label"].transform("nunique")
+    conflicts = df[nb_labels > 1]["texte"].nunique()
+    df = df[nb_labels == 1]
+    print(f"Textes contradictoires : {conflicts} retirés")
+
+    df = df.drop_duplicates(subset=["texte"])
+    print(f"Sans doublons          : {len(df)} lignes")
+
+    df["ecriture"] = df["texte"].apply(detect_script)
+
+    # Séparation 70 / 15 / 15, en gardant la même proportion de positifs partout
+    train, rest = train_test_split(df, test_size=0.30, stratify=df["label"], random_state=SEED)
+    val, test = train_test_split(rest, test_size=0.50, stratify=rest["label"], random_state=SEED)
+    df.loc[train.index, "split"] = "train"
+    df.loc[val.index, "split"] = "val"
+    df.loc[test.index, "split"] = "test"
+
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out = OUT_DIR / "dataset.csv"
+    df[["texte", "label", "ecriture", "source", "split"]].to_csv(out, index=False, encoding="utf-8")
+
+    print(f"\nFichier écrit : {out}")
+    print("\nRépartition par split et label :")
+    print(pd.crosstab(df["split"], df["label"], margins=True))
+    print("\nRépartition par écriture :")
+    print(df["ecriture"].value_counts())
+
+
+if __name__ == "__main__":
+    main()
