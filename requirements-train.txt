@@ -1,0 +1,5 @@
+# Dépendances pour télécharger les données et entraîner la baseline
+-r requirements-api.txt
+requests==2.34.2
+datasets==5.2.0
+matplotlib==3.11.2

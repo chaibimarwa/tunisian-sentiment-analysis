@@ -1,0 +1,41 @@
+# Lance toute l'application en une commande :  docker compose up --build
+# Tableau de bord : http://localhost:8080   ·   API : http://localhost:8000/docs
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: sentiment
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sentiment}
+      POSTGRES_DB: sentiment
+    volumes:
+      - donnees-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sentiment"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: .
+    environment:
+      # "db" est le nom du service ci-dessus : Docker le transforme en adresse
+      DATABASE_URL: postgresql+psycopg://sentiment:${POSTGRES_PASSWORD:-sentiment}@db:5432/sentiment
+      CORS_ORIGINS: http://localhost:8080
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://localhost:8000
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+
+volumes:
+  donnees-db:

@@ -1,0 +1,12 @@
+# Ce que Docker n'envoie PAS dans l'image (plus rapide, plus léger, plus sûr)
+venv/
+.git/
+data/
+models/
+notebooks/
+reports/
+tests/
+frontend/
+**/__pycache__/
+.pytest_cache/
+.env

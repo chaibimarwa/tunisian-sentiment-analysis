@@ -1,0 +1,11 @@
+# Dépendances de l'API uniquement (image Docker légère, sans PyTorch ni Transformers)
+fastapi==0.168.1
+uvicorn==0.58.0
+python-multipart==0.0.34
+numpy==2.4.6
+pandas==3.1.2
+scipy==1.17.1
+scikit-learn==1.9.1
+joblib==1.6.0
+SQLAlchemy==2.1.10
+psycopg[binary]==3.3.10
