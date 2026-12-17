@@ -42,11 +42,17 @@ Les outils d'analyse de sentiments courants sont conçus pour l'anglais ou l'ara
 
 ```
 tunisian-sentiment-analysis/
-├── data/          # échantillons + script de téléchargement
-├── notebooks/     # exploration et comparaison des modèles
-├── src/           # prétraitement, modèles, API
-├── tests/         # tests unitaires
-├── frontend/      # tableau de bord
+├── data/          # créé par les scripts (non versionné)
+├── notebooks/     # 01 exploration des corpus, 02 analyse des erreurs
+├── reports/       # scores et matrices de confusion
+├── src/
+│   ├── download_data.py   # téléchargement des corpus
+│   ├── prepare_data.py    # fusion, nettoyage, séparation train/val/test
+│   ├── preprocessing.py   # normalisation de l'arabe et de l'arabizi
+│   ├── train_baseline.py  # TF-IDF + régression logistique
+│   └── train_xgboost.py   # TF-IDF + XGBoost
+├── tests/         # tests unitaires (pytest)
+├── frontend/      # tableau de bord (à venir)
 └── requirements.txt
 ```
 
@@ -61,18 +67,58 @@ venv\Scripts\activate        # Windows
 pip install -r requirements.txt
 ```
 
+Reproduire les résultats :
+
+```bash
+python src/download_data.py    # télécharge TSAC et TUNIZI dans data/raw/
+python src/prepare_data.py     # crée data/processed/dataset.csv
+python src/train_baseline.py   # entraîne et évalue la baseline
+python src/train_xgboost.py    # entraîne et évalue XGBoost
+pytest -v                      # lance les tests
+```
+
 ## Avancement
 
 - [x] Sprint 0 – Mise en place du dépôt
-- [ ] Sprint 1 – Collecte et préparation des données
-- [ ] Sprint 2 – Prétraitement et modèle classique
+- [x] Sprint 1 – Collecte et préparation des données
+- [x] Sprint 2 – Prétraitement et modèles classiques
 - [ ] Sprint 3 – Fine-tuning des modèles Transformer
 - [ ] Sprint 4 – API et tableau de bord
 - [ ] Sprint 5 – Déploiement et démo en ligne
 
+## Données
+
+| Corpus | Contenu | Commentaires |
+| --- | --- | --- |
+| [TSAC](https://github.com/fbougares/TSAC) | Commentaires Facebook tunisiens, écriture arabe et arabizi | 17 069 |
+| [TUNIZI](https://github.com/chaymafourati/TUNIZI-Sentiment-Analysis-Tunisian-Arabizi-Dataset) | Commentaires YouTube en arabizi | 3 000 |
+
+Après fusion, nettoyage et suppression des doublons : **17 084 commentaires** (8 693 positifs, 8 391 négatifs), séparés en 70 % entraînement, 15 % validation et 15 % test. Les deux corpus ne contiennent que des avis positifs ou négatifs : le modèle est donc binaire.
+
 ## Résultats
 
-À venir : tableau comparatif des modèles (F1-score, précision, rappel) et matrice de confusion.
+Scores F1 (macro) sur le jeu de test, jamais utilisé pendant l'entraînement ni pour choisir les modèles.
+
+| Modèle | F1 test | Arabe | Arabizi | Durée d'entraînement |
+| --- | --- | --- | --- | --- |
+| **TF-IDF (caractères) + régression logistique** | **0,928** | 0,955 | 0,910 | ~5 s |
+| TF-IDF (caractères) + XGBoost | 0,902 | 0,926 | 0,884 | ~2 min 30 |
+| TF-IDF (mots) + régression logistique | 0,874 *(validation)* | – | – | ~5 s |
+
+Détails : [`reports/baseline.md`](reports/baseline.md), [`reports/xgboost.md`](reports/xgboost.md).
+
+## Ce que j'ai appris
+
+- **Découper en caractères plutôt qu'en mots** gagne 4 à 5 points. L'arabizi n'a pas d'orthographe fixe (`3ajbni`, `3jebni`, `3ajebni`) : les morceaux de 2 à 5 caractères reconnaissent ces variantes, pas les mots entiers.
+- **Un modèle plus complexe n'est pas forcément meilleur.** Sur du texte transformé en TF-IDF (des dizaines de milliers de colonnes presque toutes vides), la régression logistique bat XGBoost de 2,6 points en étant 30 fois plus rapide.
+- **Une fuite de données cachée.** Le dédoublonnage sur le texte brut laissait passer des quasi-doublons (`Behi !!!` / `behi`) : 7 % du jeu de test était déjà présent dans l'entraînement après prétraitement. Le dédoublonnage se fait maintenant sur le texte normalisé.
+- **Analyser les erreurs** ([`notebooks/02_analyse_erreurs.ipynb`](notebooks/02_analyse_erreurs.ipynb)) : le modèle a appris seul des indices pertinents (`7lou`, `bravo`, `msat`, la négation `ma…ch`), mais il échoue sur les négations (`موش خايب`, « pas mauvais ») et sur les commentaires longs. Une partie des erreurs vient d'étiquettes discutables dans les corpus.
+
+## Limites
+
+- Pas de classe neutre dans les données.
+- Les emojis sont retirés au prétraitement, alors qu'ils portent du sentiment.
+- Le corpus contient des commentaires offensants (données réelles de réseaux sociaux).
 
 ## Auteure
 

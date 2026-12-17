@@ -40,6 +40,7 @@ httpcore2==2.18.1
 httpx2==2.18.1
 huggingface_hub==2.7.0
 idna==3.22
+iniconfig==2.3.1
 ipykernel==7.4.0
 ipython==9.19.1
 ipython_pygments_lexers==1.2.0
@@ -94,6 +95,7 @@ pandocfilters==1.5.1
 parso==0.8.8
 pillow==13.0.0
 platformdirs==4.15.1
+pluggy==1.7.0
 prometheus_client==0.27.0
 prompt_toolkit==3.0.53
 propcache==0.5.4
@@ -105,6 +107,7 @@ pydantic==2.14.4
 pydantic_core==2.50.5
 Pygments==2.21.0
 pyparsing==3.3.4
+pytest==9.2.0
 python-dateutil==4.0.0
 python-json-logger==4.2.0
 python-multipart==0.0.34
