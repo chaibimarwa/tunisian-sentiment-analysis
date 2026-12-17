@@ -19,10 +19,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from database import Analyse, Correction, creer_tables, get_session
+from database import Analyse, AspectAnalyse, Correction, creer_tables, get_session
 from explication import expliquer
 from prepare_data import detect_script
 from preprocessing import preprocess
+from themes import NOMS, analyser_aspects
 
 MODEL_PATH = Path(os.getenv("MODEL_PATH", "models/baseline.joblib"))
 
@@ -45,7 +46,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Analyse de sentiments – darija tunisienne et français",
     description="Classe un commentaire en positif ou négatif (arabe, arabizi ou français).",
-    version="0.2.0",
+    version="0.3.0",
     lifespan=lifespan,
 )
 
@@ -71,6 +72,16 @@ class MotExplication(BaseModel):
     poids: float  # > 0 : pousse vers « positif » ; < 0 : vers « négatif »
 
 
+class Aspect(BaseModel):
+    theme: str            # "prix", "livraison", "service", "qualite", "attente", "proprete"
+    nom: str              # nom lisible : "Prix", "Service client"...
+    sentiment: str        # sentiment de la partie de l'avis qui parle de ce thème
+    confiance: float | None = None
+    mots: list[str] = []  # mots qui ont fait reconnaître le thème
+    extrait: str | None = None  # la partie de l'avis concernée
+    source: str | None = None   # "lexique" ou "modele" : qui a décidé du sentiment
+
+
 class Prediction(BaseModel):
     id: int | None = None  # numéro de l'analyse dans la base
     texte: str
@@ -78,6 +89,7 @@ class Prediction(BaseModel):
     confiance: float      # probabilité de la classe prédite, entre 0.5 et 1
     ecriture: str         # "arabe", "latine", "mixte" ou "autre"
     explication: list[MotExplication] | None = None  # mots qui ont le plus pesé
+    aspects: list[Aspect] = []  # thèmes abordés (prix, livraison...) et leur sentiment
 
 
 # ---------- Routes ----------
@@ -106,6 +118,7 @@ def predict(commentaire: Commentaire, session: Session = Depends(get_session)):
         confiance=round(float(probas[best]), 3),
         ecriture=detect_script(commentaire.texte),
         explication=expliquer(model, texte_propre),
+        aspects=analyser_aspects(model, commentaire.texte),
     )
     analyse = enregistrer(session, prediction, source="texte")
     session.commit()
@@ -124,6 +137,8 @@ def enregistrer(session, prediction, source):
         source=source,
     )
     session.add(analyse)
+    for aspect in prediction.aspects:
+        analyse.aspects.append(AspectAnalyse(theme=aspect.theme, sentiment=aspect.sentiment))
     session.flush()  # attribue un id sans terminer la transaction
     return analyse
 
@@ -159,10 +174,41 @@ def lire_csv(contenu: bytes) -> pd.DataFrame:
     )
 
 
+class ResumeTheme(BaseModel):
+    theme: str
+    nom: str
+    positif: int              # avis qui parlent de ce thème en bien
+    negatif: int              # avis qui en parlent en mal
+    part_des_negatifs: float  # part des avis négatifs qui citent ce thème (0 à 1)
+
+
+def resumer_themes(predictions):
+    """
+    Pour chaque thème : combien d'avis en parlent en bien ou en mal, et quelle part
+    des avis négatifs le citent (« 62 % des avis négatifs parlent de la livraison »).
+    """
+    nb_negatifs = sum(1 for p in predictions if p.sentiment == "negatif")
+    resume = {}
+    for p in predictions:
+        for a in p.aspects:
+            r = resume.setdefault(a.theme, {"theme": a.theme, "nom": NOMS[a.theme],
+                                            "positif": 0, "negatif": 0, "cites_par_negatifs": 0})
+            r[a.sentiment] += 1
+            if p.sentiment == "negatif":
+                r["cites_par_negatifs"] += 1
+    themes = [
+        ResumeTheme(theme=r["theme"], nom=r["nom"], positif=r["positif"], negatif=r["negatif"],
+                    part_des_negatifs=round(r["cites_par_negatifs"] / nb_negatifs, 3) if nb_negatifs else 0.0)
+        for r in resume.values()
+    ]
+    return sorted(themes, key=lambda t: (-t.negatif, -t.positif))
+
+
 class ResultatFichier(BaseModel):
     nb_commentaires: int      # commentaires analysés
     ignores: int              # lignes vides ou sans mots (ponctuation seule...)
     resume: dict[str, int]    # {"positif": ..., "negatif": ...}
+    themes: list[ResumeTheme] = []  # thèmes les plus critiqués en premier
     resultats: list[Prediction]
 
 
@@ -200,6 +246,7 @@ async def predict_batch(fichier: UploadFile = File(...), session: Session = Depe
             sentiment=str(model.classes_[best]),
             confiance=round(float(p[best]), 3),
             ecriture=detect_script(texte),
+            aspects=analyser_aspects(model, texte),
         )
         prediction.id = enregistrer(session, prediction, source="fichier").id
         resultats.append(prediction)
@@ -214,6 +261,7 @@ async def predict_batch(fichier: UploadFile = File(...), session: Session = Depe
         nb_commentaires=len(resultats),
         ignores=ignores,
         resume=resume,
+        themes=resumer_themes(resultats),
         resultats=resultats,
     )
 
@@ -242,6 +290,8 @@ def historique(limite: int = 50, session: Session = Depends(get_session)):
             id=a.id, texte=a.texte, sentiment=a.sentiment, confiance=a.confiance,
             ecriture=a.ecriture, source=a.source, cree_le=a.cree_le.isoformat(),
             correction=a.corrections[-1].sentiment_correct if a.corrections else None,
+            aspects=[Aspect(theme=x.theme, nom=NOMS.get(x.theme, x.theme), sentiment=x.sentiment)
+                     for x in a.aspects],
         )
         for a in analyses
     ]
@@ -249,7 +299,7 @@ def historique(limite: int = 50, session: Session = Depends(get_session)):
 
 @app.get("/statistiques")
 def statistiques(session: Session = Depends(get_session)):
-    """Nombre d'analyses positives et négatives par jour (pour le graphique d'évolution)."""
+    """Analyses positives et négatives par jour, et bilan par thème (prix, livraison...)."""
     jour = func.date(Analyse.cree_le)
     lignes = session.execute(
         select(jour, Analyse.sentiment, func.count())
@@ -263,7 +313,22 @@ def statistiques(session: Session = Depends(get_session)):
         par_jour[cle][sentiment] = nombre
     total = session.scalar(select(func.count()).select_from(Analyse))
     nb_corrections = session.scalar(select(func.count()).select_from(Correction))
-    return {"total": total, "corrections": nb_corrections, "par_jour": list(par_jour.values())}
+
+    # Thèmes de toutes les analyses enregistrées : combien en bien, combien en mal
+    themes = {}
+    for theme, sentiment, nombre in session.execute(
+        select(AspectAnalyse.theme, AspectAnalyse.sentiment, func.count())
+        .group_by(AspectAnalyse.theme, AspectAnalyse.sentiment)
+    ).all():
+        themes.setdefault(theme, {"theme": theme, "nom": NOMS.get(theme, theme),
+                                  "positif": 0, "negatif": 0})
+        themes[theme][sentiment] = nombre
+    return {
+        "total": total,
+        "corrections": nb_corrections,
+        "par_jour": list(par_jour.values()),
+        "themes": sorted(themes.values(), key=lambda t: -t["negatif"]),
+    }
 
 
 @app.post("/analyses/{analyse_id}/correction", status_code=201)

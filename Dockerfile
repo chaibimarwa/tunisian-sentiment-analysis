@@ -45,6 +45,8 @@ USER appli
 
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 \
-  CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"
+  CMD python -c "import os, urllib.request; urllib.request.urlopen('http://localhost:%s/health' % os.getenv('PORT', '8000'))"
 
-CMD ["uvicorn", "api:app", "--app-dir", "src", "--host", "0.0.0.0", "--port", "8000"]
+# L'hébergeur en ligne impose son port via la variable PORT ;
+# sur ton PC, sans PORT, l'API reste sur 8000.
+CMD uvicorn api:app --app-dir src --host 0.0.0.0 --port ${PORT:-8000}

@@ -1,0 +1,61 @@
+texte;aspects
+"Le livreur est arrivé avec deux heures de retard";livraison:negatif|attente:negatif
+"Commande reçue en 24h, emballage soigné";livraison:positif
+"Les prix sont vraiment abordables pour la qualité";prix:positif|qualite:positif
+"Trop cher pour ce que c'est";prix:negatif
+"Le serveur était impoli et ne souriait jamais";service:negatif
+"Accueil chaleureux, personnel aux petits soins";service:positif
+"Restaurant sale, les toilettes étaient dégoûtantes";proprete:negatif
+"Salle très propre et bien décorée";proprete:positif
+"La pizza était froide et fade";qualite:negatif
+"Plats délicieux mais on a attendu 45 minutes";qualite:positif|attente:negatif
+"Produit cassé à la livraison, remboursement refusé";qualite:negatif|livraison:negatif|prix:negatif
+"Service rapide et efficace";service:positif|attente:positif
+"J'ai adoré le goût des desserts";qualite:positif
+"Personne ne répond au service client depuis une semaine";service:negatif
+"Colis jamais reçu, je suis déçue";livraison:negatif
+"Rapport qualité prix excellent";qualite:positif|prix:positif
+"Le délai de livraison est beaucoup trop long";livraison:negatif|attente:negatif
+"Vendeuse très gentille et de bons conseils";service:positif
+"Hygiène douteuse, odeur désagréable en cuisine";proprete:negatif|qualite:negatif
+"Les tarifs ont augmenté, c'est devenu cher";prix:negatif
+"el livraison wselt fisa3 w el produit behi";livraison:positif|attente:positif|qualite:positif
+"soum ghali barcha 3la makla 3adia";prix:negatif|qualite:negatif
+"stanit sa3tin bech wselni el coli";attente:negatif|livraison:negatif
+"el m3amla mte3hom behya barcha";service:positif
+"el blasa mwasekha w ri7a khayba";proprete:negatif
+"makla bnina w soum rkhis";qualite:positif|prix:positif
+"el khedma mte3 el serveur khayba";service:negatif
+"commande jet na9sa w ma jewbouni 7ad";livraison:negatif|service:negatif
+"el makla bnina ama tawwel barcha";qualite:positif|attente:negatif
+"el blasa ndhifa w el personnel sympa";proprete:positif|service:positif
+"el produit jani mkasser";qualite:negatif
+"jebouli el komanda f we9tha merci";livraison:positif
+"as3ar mouch ghalia mo9arna b blayes okhrin";prix:positif
+"el pizza tay7a w barda";qualite:negatif
+"tsanina barcha 9bal ma ja el serveur";attente:negatif|service:negatif
+"el livreur mriguel w ja fisa3";livraison:positif|attente:positif
+"jawda khayba w soum ghali";qualite:negatif|prix:negatif
+"el accueil 5ayeb w ma 7ad jawebna";service:negatif
+"toilette wesekh barcha";proprete:negatif
+"tbikh mte3hom top w el prix correct";qualite:positif|prix:positif
+"التوصيل كان فيسع والكوليه وصلني سليم";livraison:positif|attente:positif
+"الاسوام غالية برشا";prix:negatif
+"المعاملة باهية والخدمة ممتازة";service:positif
+"الماكلة بنينة اما استنيت برشا";qualite:positif|attente:negatif
+"المحل موسخ والريحة خايبة";proprete:negatif
+"الطلبية وصلت بعد أسبوع تأخير";livraison:negatif|attente:negatif
+"الجودة ممتازة والسعر رخيص";qualite:positif|prix:positif
+"الموظف ما جاوبنيش وتعامل خايب";service:negatif
+"المحل نظيف والطبيخ بنين";proprete:positif|qualite:positif
+"المنتوج وصلني مكسور";qualite:negatif|livraison:negatif
+"Service client nul, stanit 3 jours pour une réponse";service:negatif|attente:negatif
+"Le goût est top w soum m3a9oul";qualite:positif|prix:positif
+"livraison en retard ama el produit behi";livraison:negatif|attente:negatif|qualite:positif
+"Tout était parfait, je recommande";
+"Merci beaucoup, à la prochaine";
+"Ma t3awdouch, expérience décevante";
+"ya3tikom essa7a 3la kol chay";
+"نصيحة ما تشريوش منهم";
+"Bonne ambiance et musique sympa";
+"Le gérant est venu nous saluer, très aimable";service:positif
