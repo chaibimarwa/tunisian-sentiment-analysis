@@ -1,8 +1,9 @@
 import BoutonCorrection from "./BoutonCorrection.jsx";
+import Explication from "./Explication.jsx";
 
 // Affiche le sentiment, la confiance et l'écriture d'une prédiction
 export default function ResultatSentiment({ prediction, onCorrige }) {
-  const { id, sentiment, confiance, ecriture } = prediction;
+  const { id, sentiment, confiance, ecriture, explication } = prediction;
   const pourcentage = Math.round(confiance * 100);
 
   return (
@@ -17,6 +18,7 @@ export default function ResultatSentiment({ prediction, onCorrige }) {
           <div className="barre-remplie" style={{ width: `${pourcentage}%` }} />
         </div>
       </div>
+      <Explication mots={explication} />
       {confiance < 0.65 && (
         <p className="hesitation">Le modèle hésite : à vérifier par un humain.</p>
       )}

@@ -80,3 +80,14 @@ button.lien { border: none; background: none; padding: 0; color: var(--accent); 
 .corrige { color: var(--discret); font-size: 0.88rem; }
 .evolution { height: 220px; margin: 8px 0 20px; }
 td.date { color: var(--discret); white-space: nowrap; font-size: 0.85rem; }
+
+.explication { margin-top: 16px; }
+.explication-titre { margin: 0 0 8px; font-size: 0.9rem; color: var(--discret); }
+.explication ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.explication li { display: grid; grid-template-columns: 140px 1fr 56px; align-items: center; gap: 10px; font-size: 0.9rem; }
+.explication-mot { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.explication-barre { height: 8px; background: var(--bord); border-radius: 4px; overflow: hidden; }
+.explication-rempli { display: block; height: 100%; }
+.explication-rempli.positif { background: var(--positif); }
+.explication-rempli.negatif { background: var(--negatif); }
+.explication-poids { text-align: right; font-variant-numeric: tabular-nums; }

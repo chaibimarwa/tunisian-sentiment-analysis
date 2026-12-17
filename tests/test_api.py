@@ -204,3 +204,9 @@ def test_correction_sentiment_invalide(client):
     response = client.post(f"/analyses/{analyse_id}/correction",
                            json={"sentiment_correct": "super"})
     assert response.status_code == 422
+
+
+def test_predict_renvoie_une_explication(client):
+    data = client.post("/predict", json={"texte": "msat w ghali"}).json()
+    mots = [m["mot"] for m in data["explication"]]
+    assert "msat" in mots

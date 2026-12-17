@@ -20,6 +20,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from database import Analyse, Correction, creer_tables, get_session
+from explication import expliquer
 from prepare_data import detect_script
 from preprocessing import preprocess
 
@@ -65,12 +66,18 @@ class Commentaire(BaseModel):
                        examples=["el service behi barcha, merci"])
 
 
+class MotExplication(BaseModel):
+    mot: str
+    poids: float  # > 0 : pousse vers « positif » ; < 0 : vers « négatif »
+
+
 class Prediction(BaseModel):
     id: int | None = None  # numéro de l'analyse dans la base
     texte: str
     sentiment: str        # "positif" ou "negatif"
     confiance: float      # probabilité de la classe prédite, entre 0.5 et 1
     ecriture: str         # "arabe", "latine", "mixte" ou "autre"
+    explication: list[MotExplication] | None = None  # mots qui ont le plus pesé
 
 
 # ---------- Routes ----------
@@ -98,6 +105,7 @@ def predict(commentaire: Commentaire, session: Session = Depends(get_session)):
         sentiment=str(model.classes_[best]),
         confiance=round(float(probas[best]), 3),
         ecriture=detect_script(commentaire.texte),
+        explication=expliquer(model, texte_propre),
     )
     analyse = enregistrer(session, prediction, source="texte")
     session.commit()
