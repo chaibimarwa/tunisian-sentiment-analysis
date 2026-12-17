@@ -1,0 +1,59 @@
+# Intégration continue : à chaque push et chaque Pull Request, GitHub
+# recrée les données, entraîne la baseline, lance les tests et construit le site.
+name: Tests
+
+on:
+  push:
+    branches: [main, "sprint-*"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    name: Modèle et API
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Installer Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-train.txt
+
+      - name: Installer les dépendances
+        run: pip install -r requirements-train.txt pytest httpx
+
+      - name: Télécharger et préparer les données
+        run: |
+          python src/download_data.py
+          python src/prepare_data.py
+
+      - name: Entraîner la baseline
+        run: python src/train_baseline.py
+
+      - name: Lancer les tests
+        run: pytest -v
+
+  frontend:
+    name: Tableau de bord
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Installer les dépendances
+        run: npm install --no-audit --no-fund
+
+      - name: Construire le site
+        run: npm run build
