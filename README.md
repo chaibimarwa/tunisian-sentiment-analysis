@@ -157,8 +157,9 @@ Les corrections signalées par les utilisateurs sont enregistrées dans la table
 | --- | --- | --- |
 | [TSAC](https://github.com/fbougares/TSAC) | Commentaires Facebook tunisiens, écriture arabe et arabizi | 17 069 |
 | [TUNIZI](https://github.com/chaymafourati/TUNIZI-Sentiment-Analysis-Tunisian-Arabizi-Dataset) | Commentaires YouTube en arabizi | 3 000 |
+| [Allociné](https://huggingface.co/datasets/tblard/allocine) (licence MIT) | Critiques de films en français : échantillon équilibré de 6 000 avis de 40 mots maximum | 6 000 |
 
-Après fusion, nettoyage et suppression des doublons : **17 084 commentaires** (8 693 positifs, 8 391 négatifs), séparés en 70 % entraînement, 15 % validation et 15 % test. Les deux corpus ne contiennent que des avis positifs ou négatifs : le modèle est donc binaire.
+Après fusion, nettoyage et suppression des doublons : **17 084 commentaires en darija** et **5 988 avis en français**, séparés en 70 % entraînement, 15 % validation et 15 % test. La darija et le français sont séparés chacun de leur côté, pour que le jeu de test en darija reste identique d'une version à l'autre. Les corpus ne contiennent que des avis positifs ou négatifs : le modèle est donc binaire.
 
 ## Résultats
 
@@ -176,6 +177,14 @@ Scores F1 (macro) sur le jeu de test, jamais utilisé pendant l'entraînement ni
 
 Détails : [`reports/baseline.md`](reports/baseline.md), [`reports/xgboost.md`](reports/xgboost.md), [`reports/xlmr.md`](reports/xlmr.md), [`reports/darijabert.md`](reports/darijabert.md).
 
+**Avec le corpus français** (modèle en production) : F1 test **0,926 en darija** (contre 0,928 sans le français, écart dans le bruit) et **0,902 en français**. Détails : [`reports/amelioration_baseline.md`](reports/amelioration_baseline.md).
+
+## Explicabilité
+
+Pour chaque commentaire, l'API renvoie les mots qui ont le plus pesé dans la décision, et le tableau de bord les affiche en vert (vers positif) ou en rouge (vers négatif). Le calcul additionne, mot par mot, les contributions des n-grammes de caractères à la régression logistique : la somme des contributions est exactement égale au score du modèle (vérifié par des tests).
+
+Exemple : `موش خايب` (« pas mauvais ») est classé négatif, et l'explication montre pourquoi : `خايب` −1,44 **et** `موش` −1,01. Le modèle a appris que « pas » est un mot négatif, parce qu'il apparaît surtout dans des critiques ; il ne sait pas qu'il inverse le sens du mot suivant.
+
 ## Ce que j'ai appris
 
 - **Découper en caractères plutôt qu'en mots** gagne 4 à 5 points. L'arabizi n'a pas d'orthographe fixe (`3ajbni`, `3jebni`, `3ajebni`) : les morceaux de 2 à 5 caractères reconnaissent ces variantes, pas les mots entiers.
@@ -185,6 +194,7 @@ Détails : [`reports/baseline.md`](reports/baseline.md), [`reports/xgboost.md`](
 - **Un écart de score doit être testé.** DarijaBERT bat la baseline de 0,4 point, soit une dizaine de phrases sur 2 563. Le test de McNemar (p = 0,50) montre que cet écart peut venir du hasard.
 - **Le surapprentissage a un coût caché.** Les deux modèles ne se trompent ensemble que sur 70 phrases, mais leur combinaison ne gagne que 0,2 point : DarijaBERT, surentraîné, donne des probabilités trop confiantes qui écrasent celles de la baseline.
 - **Un modèle plus puissant ne corrige pas un manque de données.** Même les Transformer classent `موش خايب` (« pas mauvais ») comme négatif : cette tournure est presque absente du corpus.
+- **Les données comptent plus que les réglages.** Ni le prétraitement ni 24 combinaisons de réglages n'ont fait progresser la baseline de façon mesurable. Ajouter des avis en français a corrigé un défaut visible sans dégrader la darija.
 - **Analyser les erreurs** ([`notebooks/02_analyse_erreurs.ipynb`](notebooks/02_analyse_erreurs.ipynb)) : le modèle a appris seul des indices pertinents (`7lou`, `bravo`, `msat`, la négation `ma…ch`), mais il échoue sur les négations (`موش خايب`, « pas mauvais ») et sur les commentaires longs. Une partie des erreurs vient d'étiquettes discutables dans les corpus.
 
 ## Limites
@@ -193,7 +203,7 @@ Détails : [`reports/baseline.md`](reports/baseline.md), [`reports/xgboost.md`](
 - Les emojis sont retirés au prétraitement de la baseline, alors qu'ils portent du sentiment.
 - DarijaBERT est pré-entraîné sur du darija marocain, pas tunisien.
 - Le corpus contient des commentaires offensants (données réelles de réseaux sociaux).
-- Très peu d'avis en français dans les données : « Livraison en retard, très déçue » est classé positif.
+- Les avis en français sont des critiques de films, pas des avis clients : le vocabulaire du commerce (livraison, remboursement) reste peu représenté.
 
 ## Auteure
 

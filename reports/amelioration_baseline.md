@@ -40,3 +40,16 @@ Test de McNemar entre les deux : p = 1.0. Les deux modèles sont équivalents.
 ## Conclusion
 
 La baseline a atteint son plafond : ni le prétraitement ni les réglages ne la font progresser de façon mesurable. Les prochains gains viendront des **données** : un corpus d'avis en français, des avis clients tunisiens annotés (avec des litotes comme `موش خايب`) et la classe neutre.
+
+## 4. Ajout d'un corpus en français (Allociné)
+
+Échantillon équilibré de 6 000 critiques de films de 40 mots maximum (licence MIT). La darija et le français sont séparés chacun de leur côté : le jeu de test en darija est identique.
+
+| | Sans français | Avec français |
+| --- | --- | --- |
+| F1 test darija (2 563 commentaires) | 0.928 | 0.926 |
+| F1 test français (899 avis) | – | 0.902 |
+
+La darija perd 0,2 point, moins que le seuil d'un point : le corpus français est gardé. « Livraison en retard, très déçue », auparavant classé positif, est maintenant classé négatif.
+
+Avec le français, la variante « mots + caractères » gagne 1 point en validation (0.918 contre 0.908) : l'orthographe du français est fixe, les mots entiers y sont des indices fiables. Le gain tombe sur le seuil ; la variante la plus simple est gardée.
