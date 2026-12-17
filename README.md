@@ -2,6 +2,7 @@
 
 > Classer automatiquement des avis clients écrits en dialecte tunisien (écriture arabe ou arabizi), en français, ou dans un mélange des deux.
 
+[![Tests](https://github.com/chaibimarwa/tunisian-sentiment-analysis/actions/workflows/tests.yml/badge.svg)](https://github.com/chaibimarwa/tunisian-sentiment-analysis/actions/workflows/tests.yml)
 ![Statut](https://img.shields.io/badge/statut-en%20cours-orange)
 ![Python](https://img.shields.io/badge/Python-3.11-blue)
 ![Licence](https://img.shields.io/badge/licence-MIT-green)
@@ -54,9 +55,11 @@ tunisian-sentiment-analysis/
 │   ├── tune_baseline.py   # recherche des réglages sur la validation
 │   ├── api.py             # API REST (FastAPI)
 │   └── database.py        # historique et corrections (SQLAlchemy)
-├── tests/         # 52 tests (pytest)
+├── tests/         # 52 tests (pytest), lancés à chaque push par GitHub Actions
 ├── frontend/      # tableau de bord (React, Vite, Chart.js)
-└── requirements.txt
+├── Dockerfile, docker-compose.yml   # toute l'application en une commande
+├── requirements-api.txt           # dépendances de l'API (image Docker)
+└── requirements.txt               # environnement complet (notebooks, Transformers)
 ```
 
 ## Installation
@@ -81,6 +84,20 @@ pytest -v                      # lance les tests
 ```
 
 ## Lancer l'application
+
+### En une commande, avec Docker (recommandé)
+
+```bash
+git clone https://github.com/chaibimarwa/tunisian-sentiment-analysis.git
+cd tunisian-sentiment-analysis
+docker compose up --build
+```
+
+Puis ouvrir le tableau de bord sur http://localhost:8080 (API : http://localhost:8000/docs).
+
+La construction télécharge les corpus et entraîne le modèle à l'intérieur de l'image (build multi-étapes) : aucune donnée ni aucun modèle n'est stocké dans le dépôt. La première fois prend quelques minutes.
+
+### Sans Docker, pour développer
 
 L'application a trois parties : la base de données, l'API et le tableau de bord.
 
@@ -132,7 +149,7 @@ Les corrections signalées par les utilisateurs sont enregistrées dans la table
 - [x] Sprint 2 – Prétraitement et modèles classiques
 - [x] Sprint 3 – Fine-tuning des modèles Transformer
 - [x] Sprint 4 – API, base de données et tableau de bord
-- [ ] Sprint 5 – Déploiement et démo en ligne
+- [ ] Sprint 5 – Déploiement et démo en ligne (Docker Compose et intégration continue : faits)
 
 ## Données
 
