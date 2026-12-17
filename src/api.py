@@ -12,6 +12,7 @@ from pathlib import Path
 import joblib
 import pandas as pd
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from prepare_data import detect_script
@@ -39,6 +40,15 @@ app = FastAPI(
     description="Classe un commentaire en positif ou négatif (arabe, arabizi ou français).",
     version="0.1.0",
     lifespan=lifespan,
+)
+
+# Autoriser le tableau de bord (une autre adresse) à appeler l'API depuis le navigateur
+CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ORIGINS.split(","),
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
 )
 
 
@@ -84,6 +94,37 @@ def predict(commentaire: Commentaire):
     )
 
 
+def lire_csv(contenu: bytes) -> pd.DataFrame:
+    """
+    Lit un CSV envoyé par l'utilisateur, en gérant les cas fréquents :
+    - un fichier d'une seule colonne "texte" dont les commentaires contiennent des virgules ;
+    - un séparateur point-virgule (Excel en français) ;
+    - le caractère invisible (BOM) qu'Excel ajoute au début des fichiers UTF-8.
+    """
+    try:
+        texte = contenu.decode("utf-8-sig")  # "-sig" retire le BOM s'il existe
+    except UnicodeDecodeError:
+        raise HTTPException(status_code=400, detail="Le fichier doit être encodé en UTF-8.")
+
+    lignes = texte.splitlines()
+    # Une seule colonne "texte" : chaque ligne est un commentaire, virgules comprises
+    if lignes and lignes[0].strip().strip('"').lower() == "texte":
+        return pd.DataFrame({"texte": lignes[1:]})
+
+    # Plusieurs colonnes : on essaie la virgule, puis le point-virgule
+    for separateur in [",", ";"]:
+        try:
+            df = pd.read_csv(io.StringIO(texte), sep=separateur)
+        except Exception:
+            continue
+        if "texte" in df.columns:
+            return df
+    raise HTTPException(
+        status_code=400,
+        detail="Le fichier doit être un CSV avec une colonne 'texte'.",
+    )
+
+
 class ResultatFichier(BaseModel):
     nb_commentaires: int      # commentaires analysés
     ignores: int              # lignes vides ou sans mots (emojis seuls...)
@@ -103,27 +144,20 @@ async def predict_batch(fichier: UploadFile = File(...)):
     contenu = await fichier.read()
     if len(contenu) > 5 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Fichier trop volumineux (5 Mo maximum).")
-    try:
-        df = pd.read_csv(io.BytesIO(contenu))
-    except Exception:
-        raise HTTPException(status_code=400, detail="Impossible de lire le fichier CSV.")
+    df = lire_csv(contenu)
 
-    # 3. Vérifier que la colonne "texte" existe
-    if "texte" not in df.columns:
-        raise HTTPException(status_code=400, detail="Le fichier doit contenir une colonne 'texte'.")
-
-    # 4. Prétraiter, puis écarter les lignes vides ou sans mots
+    # 3. Prétraiter, puis écarter les lignes vides ou sans mots
     textes = df["texte"].dropna().astype(str)
     propres = textes.apply(preprocess)
     garde = propres != ""
     ignores = len(df) - int(garde.sum())
     textes, propres = textes[garde], propres[garde]
 
-    # 5. Prédire toutes les lignes d'un coup (bien plus rapide qu'une boucle)
+    # 4. Prédire toutes les lignes d'un coup (bien plus rapide qu'une boucle)
     model = ml["model"]
     probas = model.predict_proba(propres.tolist()) if len(propres) else []
 
-    # 6. Construire une Prediction par ligne
+    # 5. Construire une Prediction par ligne
     resultats = []
     for texte, p in zip(textes, probas):
         best = p.argmax()
@@ -134,7 +168,7 @@ async def predict_batch(fichier: UploadFile = File(...)):
             ecriture=detect_script(texte),
         ))
 
-    # 7. Résumer
+    # 6. Résumer
     resume = {
         "positif": sum(1 for r in resultats if r.sentiment == "positif"),
         "negatif": sum(1 for r in resultats if r.sentiment == "negatif"),

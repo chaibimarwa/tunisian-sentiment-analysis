@@ -106,3 +106,42 @@ def test_batch_colonne_texte_manquante(client):
 def test_batch_fichier_pas_csv(client):
     response = envoyer_csv(client, "behi barcha", nom="avis.txt")
     assert response.status_code == 400
+
+
+def test_batch_virgules_dans_les_commentaires(client):
+    csv = "texte\nLivraison en retard, très déçue\nbravo, behi barcha\n"
+    data = envoyer_csv(client, csv).json()
+    assert data["nb_commentaires"] == 2
+    assert data["resultats"][0]["texte"] == "Livraison en retard, très déçue"
+
+
+def test_batch_point_virgule_excel(client):
+    csv = "date;texte\n2026-12-01;bravo behi barcha\n"
+    response = envoyer_csv(client, csv)
+    assert response.status_code == 200
+    assert response.json()["nb_commentaires"] == 1
+
+
+def test_batch_bom_excel(client):
+    csv = "\ufefftexte\nbravo behi barcha\n"
+    response = envoyer_csv(client, csv)
+    assert response.status_code == 200
+    assert response.json()["nb_commentaires"] == 1
+
+
+# ---------- CORS : le tableau de bord peut appeler l'API ----------
+
+def test_cors_tableau_de_bord_autorise(client):
+    response = client.options(
+        "/predict",
+        headers={"Origin": "http://localhost:5173", "Access-Control-Request-Method": "POST"},
+    )
+    assert response.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
+
+def test_cors_autre_site_refuse(client):
+    response = client.options(
+        "/predict",
+        headers={"Origin": "https://site-inconnu.com", "Access-Control-Request-Method": "POST"},
+    )
+    assert "access-control-allow-origin" not in response.headers
