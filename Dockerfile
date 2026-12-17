@@ -21,10 +21,20 @@ RUN python src/download_data.py \
 FROM python:3.11-slim
 WORKDIR /app
 
+# Sécurité : installer les correctifs Debian publiés depuis la sortie
+# de l'image de base (glibc, openssl, zstd, shadow signalés par Trivy).
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/*
+
 # Les dépendances d'abord : Docker garde cette étape en cache
 # tant que requirements-api.txt ne change pas.
+# setuptools et wheel servent à installer des paquets, pas à faire
+# tourner l'API : on les retire, ils embarquent des versions vulnérables
+# de jaraco.context et de wheel.
 COPY requirements-api.txt .
-RUN pip install --no-cache-dir -r requirements-api.txt
+RUN pip install --no-cache-dir -r requirements-api.txt \
+ && pip uninstall -y setuptools wheel
 
 COPY src/ src/
 COPY --from=entrainement /app/models/baseline.joblib models/baseline.joblib
