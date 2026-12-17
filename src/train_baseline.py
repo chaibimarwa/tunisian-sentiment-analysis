@@ -101,6 +101,16 @@ def main():
     print("F1 par écriture (test) :")
     print(by_script.round(3))
 
+    # Score par corpus : l'ajout du français ne doit pas dégrader la darija
+    test["langue"] = test["source"].map(lambda s: "français" if s == "allocine" else "darija")
+    by_lang = (test.groupby("langue")
+               .apply(lambda g: pd.Series({
+                   "nb": len(g),
+                   "f1": f1_score(g["label"], g["pred"], average="macro"),
+               }), include_groups=False))
+    print("\nF1 par langue (test) :")
+    print(by_lang.round(3))
+
     # ---------- 5. Enregistrer le modèle et les résultats ----------
     MODELS_DIR.mkdir(exist_ok=True)
     REPORTS_DIR.mkdir(exist_ok=True)
@@ -120,6 +130,9 @@ def main():
         f.write("## F1 par écriture (test)\n\n| Écriture | Nombre | F1 |\n| --- | --- | --- |\n")
         for script, row in by_script.iterrows():
             f.write(f"| {script} | {int(row['nb'])} | {row['f1']:.3f} |\n")
+        f.write("\n## F1 par langue (test)\n\n| Langue | Nombre | F1 |\n| --- | --- | --- |\n")
+        for langue, row in by_lang.iterrows():
+            f.write(f"| {langue} | {int(row['nb'])} | {row['f1']:.3f} |\n")
     print(f"\nModèle  -> {MODELS_DIR / 'baseline.joblib'}")
     print(f"Rapport -> {REPORTS_DIR / 'baseline.md'}")
 

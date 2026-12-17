@@ -89,10 +89,35 @@ def load_tunizi():
     return df
 
 
+def load_allocine():
+    """Allociné : avis en français, label 1 = positif, 0 = négatif (facultatif)."""
+    path = RAW_DIR / "allocine.csv"
+    if not path.exists():
+        print("  (allocine.csv absent : corpus français ignoré)")
+        return pd.DataFrame(columns=["texte", "label", "source"])
+    df = pd.read_csv(path)
+    return pd.DataFrame({
+        "texte": df["review"],
+        "label": df["label"].map({1: "positif", 0: "negatif"}),
+        "source": "allocine",
+    })
+
+
+def separer(df):
+    """Séparation 70 / 15 / 15, avec la même proportion de positifs partout."""
+    train, rest = train_test_split(df, test_size=0.30, stratify=df["label"], random_state=SEED)
+    val, test = train_test_split(rest, test_size=0.50, stratify=rest["label"], random_state=SEED)
+    df = df.copy()
+    df.loc[train.index, "split"] = "train"
+    df.loc[val.index, "split"] = "val"
+    df.loc[test.index, "split"] = "test"
+    return df
+
+
 # ---------- 3. Fusion, nettoyage, séparation ----------
 
 def main():
-    df = pd.concat([load_tsac(), load_tunizi()], ignore_index=True)
+    df = pd.concat([load_tsac(), load_tunizi(), load_allocine()], ignore_index=True)
     print(f"Après fusion           : {len(df)} lignes")
 
     df = df.dropna(subset=["label"])  # étiquette inconnue -> ligne retirée
@@ -120,12 +145,15 @@ def main():
 
     df["ecriture"] = df["texte"].apply(detect_script)
 
-    # Séparation 70 / 15 / 15, en gardant la même proportion de positifs partout
-    train, rest = train_test_split(df, test_size=0.30, stratify=df["label"], random_state=SEED)
-    val, test = train_test_split(rest, test_size=0.50, stratify=rest["label"], random_state=SEED)
-    df.loc[train.index, "split"] = "train"
-    df.loc[val.index, "split"] = "val"
-    df.loc[test.index, "split"] = "test"
+    # La darija et le français sont séparés CHACUN de leur côté :
+    # les commentaires en darija tombent ainsi exactement dans les mêmes
+    # parties (train / val / test) qu'avant l'ajout du français, et tous
+    # les scores restent comparables avec les sprints précédents.
+    francais = df["source"] == "allocine"
+    parties = [separer(df[~francais])]
+    if francais.any():
+        parties.append(separer(df[francais]))
+    df = pd.concat(parties)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     out = OUT_DIR / "dataset.csv"
@@ -136,6 +164,8 @@ def main():
     print(pd.crosstab(df["split"], df["label"], margins=True))
     print("\nRépartition par écriture :")
     print(df["ecriture"].value_counts())
+    print("\nRépartition par source :")
+    print(df["source"].value_counts())
 
 
 if __name__ == "__main__":
