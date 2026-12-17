@@ -1,7 +1,7 @@
 # XLM-RoBERTa (base) : fine-tuning
 
 Modèle : `FacebookAI/xlm-roberta-base` (278 millions de paramètres), entraîné sur Google Colab (GPU Tesla T4).
-Notebook : `notebooks/03_finetuning_xlmr.ipynb`.
+Notebook : `notebooks/03_transformers.ipynb`.
 
 Texte d'entrée : colonne `texte` (sans le prétraitement de la baseline : un Transformer exploite la ponctuation, les majuscules et les emojis).
 
@@ -63,4 +63,7 @@ weighted avg      0.910     0.910     0.910      2563
 | el service mouch khayeb | le service n'est pas mauvais | négatif (0.72) | non |
 | Livraison rapide, je recommande | | positif (0.99) | oui |
 
-Essai 1 (3 époques) : F1 validation 0.889.
+## Essai 1 (3 époques) pour comparaison
+
+F1 validation 0.889, F1 test 0.890 (arabe 0.927, latine 0.862, mixte 0.969).
+Passer de 3 à 5 époques avec un taux de 3e-5 fait gagner 2 points sur le test, dont 2 points sur l'arabizi.
