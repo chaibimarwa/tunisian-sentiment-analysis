@@ -36,6 +36,7 @@ def fix_encoding(text):
 def clean_text(text):
     """Nettoyage minimal : encodage, guillemets parasites, espaces."""
     text = fix_encoding(str(text))
+    text = text.replace("_x000D_", " ")  # retour à la ligne Excel mal converti
     text = text.strip().strip('"')
     text = re.sub(r"\s+", " ", text)  # plusieurs espaces -> un seul
     return text.strip()
